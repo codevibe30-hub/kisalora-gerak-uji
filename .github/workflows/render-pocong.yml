@@ -1,0 +1,63 @@
+name: render-pocong
+on:
+  workflow_dispatch:
+jobs:
+  segment:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {idx: '00', start: 0, end: 82, count: 83}
+          - {idx: '01', start: 83, end: 165, count: 83}
+          - {idx: '02', start: 166, end: 248, count: 83}
+          - {idx: '03', start: 249, end: 331, count: 83}
+          - {idx: '04', start: 332, end: 414, count: 83}
+          - {idx: '05', start: 415, end: 497, count: 83}
+          - {idx: '06', start: 498, end: 580, count: 83}
+          - {idx: '07', start: 581, end: 663, count: 83}
+          - {idx: '08', start: 664, end: 745, count: 82}
+          - {idx: '09', start: 746, end: 827, count: 82}
+          - {idx: '10', start: 828, end: 909, count: 82}
+          - {idx: '11', start: 910, end: 991, count: 82}
+          - {idx: '12', start: 992, end: 1073, count: 82}
+          - {idx: '13', start: 1074, end: 1155, count: 82}
+          - {idx: '14', start: 1156, end: 1237, count: 82}
+          - {idx: '15', start: 1238, end: 1319, count: 82}
+          - {idx: '16', start: 1320, end: 1401, count: 82}
+          - {idx: '17', start: 1402, end: 1483, count: 82}
+          - {idx: '18', start: 1484, end: 1565, count: 82}
+          - {idx: '19', start: 1566, end: 1647, count: 82}
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+      - name: decrypt payload
+        env:
+          PAYLOAD_KEY: ${{ secrets.PAYLOAD_KEY }}
+        run: |
+          openssl enc -d -aes-256-cbc -pbkdf2 -in payload-pocong.enc -out payload-pocong.tar.gz -pass env:PAYLOAD_KEY
+          tar xzf payload-pocong.tar.gz
+      - name: render segment
+        run: |
+          cd payload-pocong/pocong-ronda
+          node tools/build.mjs
+          node tools/render.mjs --rentang ${{ matrix.start }}-${{ matrix.end }} --jendela 2
+          ls frame | wc -l
+          ffmpeg -y -v error -framerate 30 -start_number ${{ matrix.start }} -i frame/%04d.jpg -frames:v ${{ matrix.count }} -vf scale=in_range=pc:out_range=tv:out_color_matrix=bt709,format=yuv420p -c:v libx264 -preset veryfast -crf 18 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -movflags +faststart seg-${{ matrix.idx }}.mp4
+          ffprobe -v error -show_entries stream=width,height,r_frame_rate,nb_frames -show_entries format=duration seg-${{ matrix.idx }}.mp4
+      - name: thumb
+        if: matrix.idx == '00'
+        run: |
+          cd payload-pocong/pocong-ronda
+          node tools/render.mjs --adegan THUMB --ukuran penuh
+          ls -la check/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pocong-seg-${{ matrix.idx }}
+          path: |
+            payload-pocong/pocong-ronda/seg-${{ matrix.idx }}.mp4
+            payload-pocong/pocong-ronda/check/THUMB.png
+          if-no-files-found: error
