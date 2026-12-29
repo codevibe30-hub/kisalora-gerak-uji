@@ -1,0 +1,45 @@
+name: render-pocong12
+on:
+  workflow_dispatch:
+jobs:
+  segment:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {idx: '12a', start: 992, end: 1032, count: 41}
+          - {idx: '12b', start: 1033, end: 1073, count: 41}
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+      - name: decrypt payload
+        env:
+          PAYLOAD_KEY: ${{ secrets.PAYLOAD_KEY }}
+        run: |
+          openssl enc -d -aes-256-cbc -pbkdf2 -in payload-pocong.enc -out payload-pocong.tar.gz -pass env:PAYLOAD_KEY
+          tar xzf payload-pocong.tar.gz
+      - name: render segment
+        run: |
+          cd payload-pocong/pocong-ronda
+          node tools/build.mjs
+          node tools/render.mjs --rentang ${{ matrix.start }}-${{ matrix.end }} --jendela 2
+          ls frame | wc -l
+          ffmpeg -y -v error -framerate 30 -start_number ${{ matrix.start }} -i frame/%04d.jpg -frames:v ${{ matrix.count }} -vf scale=in_range=pc:out_range=tv:out_color_matrix=bt709,format=yuv420p -c:v libx264 -preset veryfast -crf 18 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -movflags +faststart seg-${{ matrix.idx }}.mp4
+          ffprobe -v error -show_entries stream=width,height,r_frame_rate,nb_frames -show_entries format=duration seg-${{ matrix.idx }}.mp4
+      - name: thumb
+        if: matrix.idx == '12a'
+        run: |
+          cd payload-pocong/pocong-ronda
+          node tools/render.mjs --adegan THUMB --ukuran penuh
+          ls -la check/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pocong-seg-${{ matrix.idx }}
+          path: |
+            payload-pocong/pocong-ronda/seg-${{ matrix.idx }}.mp4
+            payload-pocong/pocong-ronda/check/THUMB.png
+          if-no-files-found: error
