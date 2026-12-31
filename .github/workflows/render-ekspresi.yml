@@ -1,0 +1,63 @@
+name: render-ekspresi
+on:
+  workflow_dispatch:
+jobs:
+  segment:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {idx: '00', start: 0, end: 22, count: 23}
+          - {idx: '01', start: 23, end: 45, count: 23}
+          - {idx: '02', start: 46, end: 68, count: 23}
+          - {idx: '03', start: 69, end: 90, count: 22}
+          - {idx: '04', start: 91, end: 112, count: 22}
+          - {idx: '05', start: 113, end: 134, count: 22}
+          - {idx: '06', start: 135, end: 156, count: 22}
+          - {idx: '07', start: 157, end: 178, count: 22}
+          - {idx: '08', start: 179, end: 200, count: 22}
+          - {idx: '09', start: 201, end: 222, count: 22}
+          - {idx: '10', start: 223, end: 244, count: 22}
+          - {idx: '11', start: 245, end: 266, count: 22}
+          - {idx: '12', start: 267, end: 288, count: 22}
+          - {idx: '13', start: 289, end: 310, count: 22}
+          - {idx: '14', start: 311, end: 332, count: 22}
+          - {idx: '15', start: 333, end: 354, count: 22}
+          - {idx: '16', start: 355, end: 376, count: 22}
+          - {idx: '17', start: 377, end: 398, count: 22}
+          - {idx: '18', start: 399, end: 420, count: 22}
+          - {idx: '19', start: 421, end: 442, count: 22}
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+      - name: decrypt payload
+        env:
+          PAYLOAD_KEY: ${{ secrets.PAYLOAD_KEY }}
+        run: |
+          openssl enc -d -aes-256-cbc -pbkdf2 -in payload-ekspresi.enc -out payload-ekspresi.tar.gz -pass env:PAYLOAD_KEY
+          tar xzf payload-ekspresi.tar.gz
+      - name: render segment
+        run: |
+          cd payload-ekspresi/ekspresi-bukti
+          node tools/build.mjs
+          node tools/render.mjs --rentang ${{ matrix.start }}-${{ matrix.end }} --jendela 2
+          ls frame | wc -l
+          ffmpeg -y -v error -framerate 30 -start_number ${{ matrix.start }} -i frame/%04d.jpg -frames:v ${{ matrix.count }} -vf scale=in_range=pc:out_range=tv:out_color_matrix=bt709,format=yuv420p -c:v libx264 -preset veryfast -crf 18 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -movflags +faststart seg-${{ matrix.idx }}.mp4
+          ffprobe -v error -show_entries stream=width,height,r_frame_rate,nb_frames -show_entries format=duration seg-${{ matrix.idx }}.mp4
+      - name: thumb
+        if: matrix.idx == '00'
+        run: |
+          cd payload-ekspresi/ekspresi-bukti
+          node tools/render.mjs --adegan THUMB --ukuran penuh
+          ls -la check/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ekspresi-seg-${{ matrix.idx }}
+          path: |
+            payload-ekspresi/ekspresi-bukti/seg-${{ matrix.idx }}.mp4
+            payload-ekspresi/ekspresi-bukti/check/THUMB.png
+          if-no-files-found: error
