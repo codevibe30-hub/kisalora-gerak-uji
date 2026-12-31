@@ -12,6 +12,8 @@ jobs:
         run: |
           openssl enc -d -aes-256-cbc -pbkdf2 -in payload-sheet50.enc -out payload-sheet50.tar.gz -pass env:PAYLOAD_KEY
           tar xzf payload-sheet50.tar.gz
+      - name: install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - name: render frames
         run: |
           cd payload-sheet50/sheet-50
