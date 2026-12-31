@@ -1,0 +1,30 @@
+name: render-kaos
+on:
+  workflow_dispatch:
+jobs:
+  sheet:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+      - name: decrypt payload
+        env:
+          PAYLOAD_KEY: ${{ secrets.PAYLOAD_KEY }}
+        run: |
+          openssl enc -d -aes-256-cbc -pbkdf2 -in payload-kaos.enc -out payload-kaos.tar.gz -pass env:PAYLOAD_KEY
+          tar xzf payload-kaos.tar.gz
+      - name: render frames
+        run: |
+          cd payload-kaos/kaos-polos
+          node tools/build.mjs
+          node tools/render.mjs --rentang 0-1 --jendela 2
+          ls frame | wc -l
+          ls frame
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kaos-frames
+          path: payload-kaos/kaos-polos/frame/*.jpg
+          if-no-files-found: error
