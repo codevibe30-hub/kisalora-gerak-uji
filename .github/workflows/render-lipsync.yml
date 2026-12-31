@@ -1,0 +1,63 @@
+name: render-lipsync
+on:
+  workflow_dispatch:
+jobs:
+  segment:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {idx: '00', start: 0, end: 14, count: 15}
+          - {idx: '01', start: 15, end: 29, count: 15}
+          - {idx: '02', start: 30, end: 44, count: 15}
+          - {idx: '03', start: 45, end: 59, count: 15}
+          - {idx: '04', start: 60, end: 74, count: 15}
+          - {idx: '05', start: 75, end: 89, count: 15}
+          - {idx: '06', start: 90, end: 103, count: 14}
+          - {idx: '07', start: 104, end: 117, count: 14}
+          - {idx: '08', start: 118, end: 131, count: 14}
+          - {idx: '09', start: 132, end: 145, count: 14}
+          - {idx: '10', start: 146, end: 159, count: 14}
+          - {idx: '11', start: 160, end: 173, count: 14}
+          - {idx: '12', start: 174, end: 187, count: 14}
+          - {idx: '13', start: 188, end: 201, count: 14}
+          - {idx: '14', start: 202, end: 215, count: 14}
+          - {idx: '15', start: 216, end: 229, count: 14}
+          - {idx: '16', start: 230, end: 243, count: 14}
+          - {idx: '17', start: 244, end: 257, count: 14}
+          - {idx: '18', start: 258, end: 271, count: 14}
+          - {idx: '19', start: 272, end: 285, count: 14}
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+      - name: decrypt payload
+        env:
+          PAYLOAD_KEY: ${{ secrets.PAYLOAD_KEY }}
+        run: |
+          openssl enc -d -aes-256-cbc -pbkdf2 -in payload-lipsync.enc -out payload-lipsync.tar.gz -pass env:PAYLOAD_KEY
+          tar xzf payload-lipsync.tar.gz
+      - name: render segment
+        run: |
+          cd payload-lipsync/lipsync-bukti
+          node tools/build.mjs
+          node tools/render.mjs --rentang ${{ matrix.start }}-${{ matrix.end }} --jendela 2
+          ls frame | wc -l
+          ffmpeg -y -v error -framerate 30 -start_number ${{ matrix.start }} -i frame/%04d.jpg -frames:v ${{ matrix.count }} -vf scale=in_range=pc:out_range=tv:out_color_matrix=bt709,format=yuv420p -c:v libx264 -preset veryfast -crf 18 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -movflags +faststart seg-${{ matrix.idx }}.mp4
+          ffprobe -v error -show_entries stream=width,height,r_frame_rate,nb_frames -show_entries format=duration seg-${{ matrix.idx }}.mp4
+      - name: thumb
+        if: matrix.idx == '00'
+        run: |
+          cd payload-lipsync/lipsync-bukti
+          node tools/render.mjs --adegan THUMB --ukuran penuh
+          ls -la check/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lipsync-seg-${{ matrix.idx }}
+          path: |
+            payload-lipsync/lipsync-bukti/seg-${{ matrix.idx }}.mp4
+            payload-lipsync/lipsync-bukti/check/THUMB.png
+          if-no-files-found: error
