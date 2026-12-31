@@ -1,0 +1,26 @@
+name: render-sheet50
+on:
+  workflow_dispatch:
+jobs:
+  sheet50:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: decrypt payload
+        env:
+          PAYLOAD_KEY: ${{ secrets.PAYLOAD_KEY }}
+        run: |
+          openssl enc -d -aes-256-cbc -pbkdf2 -in payload-sheet50.enc -out payload-sheet50.tar.gz -pass env:PAYLOAD_KEY
+          tar xzf payload-sheet50.tar.gz
+      - name: render frames
+        run: |
+          cd payload-sheet50/sheet-50
+          node tools/build.mjs
+          node tools/render.mjs --rentang 0-49 --jendela 2
+          ls frame | wc -l
+          ls frame
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sheet50-frames
+          path: payload-sheet50/sheet-50/frame/*.jpg
+          if-no-files-found: error
